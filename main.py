@@ -77,6 +77,11 @@ def solve(block, r, w):
     # beats touching the whole grid every level.
     if q.bit_count() * 64 < n and avail.bit_count() * 1000 < 517 * (n - r):
         return list_bfs(block, w, s, e)
+    # A maze the test above missed that still runs past this many levels is
+    # corridor-like after all: start again with the list search.
+    lim = 3 * (r + w)
+    ls = s
+    le = e
     # Search from the endpoint nearer an end of the block, laid out on the low
     # bits: until the frontier spreads, its shifts and ANDs stay short.
     if min(e, n - 1 - e) < min(s, n - 1 - s):
@@ -97,6 +102,8 @@ def solve(block, r, w):
             return -1
         if f & eb:
             return d
+        if d > lim:
+            return list_bfs(block, w, ls, le)
         avail ^= f
 
 
