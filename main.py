@@ -1,46 +1,108 @@
 import os
-from collections import deque
+
+# Each maze block is the R rows as they sit in the file, LF included, so the
+# row width is w = C + 1 and the LF column is a wall: no step can wrap.
+OPEN = b".SE"
+# byte -> 0 for an open cell, 1 for a wall or LF (list search marks)
+MARK = bytes(0 if ch in OPEN else 1 for ch in range(256))
+# byte -> '1' for an open cell, '0' otherwise (bit set via int(..., 2))
+BITS = bytes(49 if ch in OPEN else 48 for ch in range(256))
 
 
-def solve(r, c, rows):
-    sr = sc = er = ec = 0
-    for i in range(r):
-        row = rows[i]
-        j = row.find("S")
-        if j >= 0:
-            sr, sc = i, j
-        j = row.find("E")
-        if j >= 0:
-            er, ec = i, j
-    dist = [[-1] * c for _ in range(r)]
-    dist[sr][sc] = 0
-    q = deque([(sr, sc)])
-    while q:
-        i, j = q.popleft()
-        d = dist[i][j]
-        if i == er and j == ec:
+def list_bfs(block, w, s, e):
+    """Level-at-a-time BFS over cell indexes; the grid padded with a wall row
+    above and below, so no bounds test is needed. Best on 1-wide corridors."""
+    pad = b"\x01" * w
+    g = bytearray(pad + block.translate(MARK) + pad)
+    s += w
+    e += w
+    g[s] = 1
+    front = [s]
+    d = 0
+    while front:
+        d += 1
+        nxt = []
+        app = nxt.append
+        for p in front:
+            q = p - 1
+            if not g[q]:
+                g[q] = 1
+                app(q)
+            q = p + 1
+            if not g[q]:
+                g[q] = 1
+                app(q)
+            q = p - w
+            if not g[q]:
+                g[q] = 1
+                app(q)
+            q = p + w
+            if not g[q]:
+                g[q] = 1
+                app(q)
+        if g[e]:
             return d
-        for ni, nj in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
-            if 0 <= ni < r and 0 <= nj < c and rows[ni][nj] != "#" and dist[ni][nj] < 0:
-                dist[ni][nj] = d + 1
-                q.append((ni, nj))
+        front = nxt
     return -1
+
+
+def closed_in(block, i, w, n):
+    """True when cell i has no open neighbour (above, below, left, right)."""
+    return (block[i - 1] not in OPEN and block[i + 1] not in OPEN
+            and (i < w or block[i - w] not in OPEN)
+            and (i + w >= n or block[i + w] not in OPEN))
+
+
+def solve(block, r, w):
+    n = r * w
+    s = block.find(b"S")
+    e = block.find(b"E")
+    if closed_in(block, e, w, n) or closed_in(block, s, w, n):
+        return -1
+    # Bit i of avail (counted from the top) is cell i of the block. Top and
+    # bottom shifts fall off the ends or onto LF bits, which are 0.
+    avail = int(block.translate(BITS), 2)
+    q = avail & avail >> 1
+    q &= q >> w
+    # Almost no 2x2 open block and about half the cells walls: a corridor or
+    # perfect-maze shape, where a level holds few cells and the list search
+    # beats touching the whole grid every level.
+    if q.bit_count() * 64 < n and avail.bit_count() * 1000 < 517 * (n - r):
+        return list_bfs(block, w, s, e)
+    f = 1 << (n - 1 - s)
+    eb = 1 << (n - 1 - e)
+    avail ^= f
+    d = 0
+    while True:
+        d += 1
+        f = (f << 1 | f >> 1 | f << w | f >> w) & avail
+        if not f:
+            return -1
+        if f & eb:
+            return d
+        avail ^= f
 
 
 def main():
     in_dir = os.environ.get("MAKEFUN_INPUT_DIR") or "/input"
     out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
-    name = [f for f in os.listdir(in_dir) if f.endswith(".in")][0]
-    with open(os.path.join(in_dir, name)) as f:
-        lines = f.read().split("\n")
-    t = int(lines[0])
-    pos = 1
+    name = os.listdir(in_dir)[0]
+    with open(in_dir + "/" + name, "rb") as f:
+        data = f.read()
+    nl = data.index(b"\n")
+    t = int(data[:nl])
+    pos = nl + 1
     out = []
     for _ in range(t):
-        r, c = map(int, lines[pos].split())
-        out.append(solve(r, c, lines[pos + 1:pos + 1 + r]))
-        pos += 1 + r
-    with open(os.path.join(out_dir, name[:-3] + ".out"), "w") as f:
+        nl = data.index(b"\n", pos)
+        r, c = data[pos:nl].split()
+        r = int(r)
+        w = int(c) + 1
+        pos = nl + 1
+        end = pos + r * w
+        out.append(solve(data[pos:end], r, w))
+        pos = end
+    with open(out_dir + "/" + name[:-3] + ".out", "w") as f:
         f.write("\n".join(map(str, out)) + "\n")
 
 
