@@ -4,9 +4,9 @@ import os
 # row width is w = C + 1 and the LF column is a wall: no step can wrap.
 OPEN = b".SE"
 # byte -> 0 for an open cell, 1 for a wall or LF (list search marks)
-MARK = bytes(0 if ch in OPEN else 1 for ch in range(256))
+MARK = bytes.maketrans(b".SE#\n", b"\0\0\0\1\1")
 # byte -> '1' for an open cell, '0' otherwise (bit set via int(..., 2))
-BITS = bytes(49 if ch in OPEN else 48 for ch in range(256))
+BITS = bytes.maketrans(b".SE#\n", b"11100")
 
 
 def list_bfs(block, w, s, e):
@@ -69,8 +69,17 @@ def solve(block, r, w):
     # beats touching the whole grid every level.
     if q.bit_count() * 64 < n and avail.bit_count() * 1000 < 517 * (n - r):
         return list_bfs(block, w, s, e)
-    f = 1 << (n - 1 - s)
-    eb = 1 << (n - 1 - e)
+    # Search from the endpoint nearer an end of the block, laid out on the low
+    # bits: until the frontier spreads, its shifts and ANDs stay short.
+    if min(e, n - 1 - e) < min(s, n - 1 - s):
+        s, e = e, s
+    if s < n - 1 - s:
+        avail = int(block[::-1].translate(BITS), 2)
+    else:
+        s = n - 1 - s
+        e = n - 1 - e
+    f = 1 << s
+    eb = 1 << e
     avail ^= f
     d = 0
     while True:
