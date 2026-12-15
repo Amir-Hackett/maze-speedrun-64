@@ -10,39 +10,47 @@ BITS = bytes.maketrans(b".SE#\n", b"11100")
 
 
 def list_bfs(block, w, s, e):
-    """Level-at-a-time BFS over cell indexes; the grid padded with a wall row
-    above and below, so no bounds test is needed. Best on 1-wide corridors."""
+    """BFS over cell indexes in one list iterated as it grows, distances in a
+    side list; the grid padded with a wall row above and below, so no bounds
+    test is needed. Best on 1-wide corridors."""
     pad = b"\x01" * w
     g = bytearray(pad + block.translate(MARK) + pad)
     s += w
     e += w
+    dist = [0] * len(g)
     g[s] = 1
-    front = [s]
-    d = 0
-    while front:
-        d += 1
-        nxt = []
-        app = nxt.append
-        for p in front:
-            q = p - 1
-            if not g[q]:
-                g[q] = 1
-                app(q)
-            q = p + 1
-            if not g[q]:
-                g[q] = 1
-                app(q)
-            q = p - w
-            if not g[q]:
-                g[q] = 1
-                app(q)
-            q = p + w
-            if not g[q]:
-                g[q] = 1
-                app(q)
-        if g[e]:
-            return d
-        front = nxt
+    queue = [s]
+    app = queue.append
+    for p in queue:
+        d = dist[p] + 1
+        q = p - 1
+        if not g[q]:
+            if q == e:
+                return d
+            g[q] = 1
+            dist[q] = d
+            app(q)
+        q = p + 1
+        if not g[q]:
+            if q == e:
+                return d
+            g[q] = 1
+            dist[q] = d
+            app(q)
+        q = p - w
+        if not g[q]:
+            if q == e:
+                return d
+            g[q] = 1
+            dist[q] = d
+            app(q)
+        q = p + w
+        if not g[q]:
+            if q == e:
+                return d
+            g[q] = 1
+            dist[q] = d
+            app(q)
     return -1
 
 
